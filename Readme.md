@@ -1,6 +1,6 @@
 # プラグイン情報
 
-タドコロキャッシュ修正パッチ
+タドコロキャッシュ修正パッチ  
 製作者：Panko200  
 配布場所：https://github.com/panko200/RamPreviewPluginFixPatch
 
