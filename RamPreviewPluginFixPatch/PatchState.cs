@@ -6,6 +6,12 @@ using System.Runtime.CompilerServices;
 
 namespace RamPreviewPluginFixPatch
 {
+    public enum RangeUnit
+    {
+        Frame,
+        Second
+    }
+
     public class PatchState : INotifyPropertyChanged
     {
         public static PatchState Instance { get; } = new PatchState();
@@ -14,9 +20,13 @@ namespace RamPreviewPluginFixPatch
         public static bool IsBackgroundRenderingThread;
 
         private long _maxMemoryBytes = 4294967296L; // 4GB Default
+        private bool _isGenerationEnabled = true;
         private bool _isRangeEnabled = false;
+        private RangeUnit _currentRangeUnit = RangeUnit.Frame;
         private long _rangeStartFrame = 0;
         private long _rangeEndFrame = 0;
+        private double _rangeStartSeconds = 0.0;
+        private double _rangeEndSeconds = 0.0;
         private bool _isRedBorderEnabled = true;
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -27,6 +37,23 @@ namespace RamPreviewPluginFixPatch
         }
 
         public int[] MaxMemoryOptions { get; } = new int[] { 1, 2, 4, 8, 16, 32 };
+        public RangeUnit[] RangeUnitOptions { get; } = new RangeUnit[] { RangeUnit.Frame, RangeUnit.Second };
+
+        public bool IsGenerationEnabled
+        {
+            get => _isGenerationEnabled;
+            set
+            {
+                if (_isGenerationEnabled != value)
+                {
+                    _isGenerationEnabled = value;
+                    OnPropertyChanged(nameof(IsGenerationEnabled));
+                    OnPropertyChanged(nameof(GenerationButtonText));
+                }
+            }
+        }
+
+        public string GenerationButtonText => _isGenerationEnabled ? "⏸ 生成一時停止" : "▶ 生成スタート";
 
         public long MaxMemoryBytes
         {
@@ -62,6 +89,24 @@ namespace RamPreviewPluginFixPatch
             }
         }
 
+        public RangeUnit CurrentRangeUnit
+        {
+            get => _currentRangeUnit;
+            set
+            {
+                if (_currentRangeUnit != value)
+                {
+                    _currentRangeUnit = value;
+                    OnPropertyChanged(nameof(CurrentRangeUnit));
+                    OnPropertyChanged(nameof(IsUnitFrame));
+                    OnPropertyChanged(nameof(IsUnitSecond));
+                }
+            }
+        }
+
+        public bool IsUnitFrame => CurrentRangeUnit == RangeUnit.Frame;
+        public bool IsUnitSecond => CurrentRangeUnit == RangeUnit.Second;
+
         public long RangeStartFrame
         {
             get => _rangeStartFrame;
@@ -84,6 +129,32 @@ namespace RamPreviewPluginFixPatch
                 {
                     _rangeEndFrame = value;
                     OnPropertyChanged(nameof(RangeEndFrame));
+                }
+            }
+        }
+
+        public double RangeStartSeconds
+        {
+            get => _rangeStartSeconds;
+            set
+            {
+                if (Math.Abs(_rangeStartSeconds - value) > 0.0001)
+                {
+                    _rangeStartSeconds = value;
+                    OnPropertyChanged(nameof(RangeStartSeconds));
+                }
+            }
+        }
+
+        public double RangeEndSeconds
+        {
+            get => _rangeEndSeconds;
+            set
+            {
+                if (Math.Abs(_rangeEndSeconds - value) > 0.0001)
+                {
+                    _rangeEndSeconds = value;
+                    OnPropertyChanged(nameof(RangeEndSeconds));
                 }
             }
         }

@@ -21,6 +21,8 @@ namespace RamPreviewPluginFixPatch.Patches
     [HarmonyPatch]
     public static class BackgroundRendererPatch
     {
+        private static string _lastStatus = "";
+
         public static MethodBase TargetMethod()
         {
             Type? type = PatchState.FindType("RamPreviewPlugin.BackgroundRenderer");
@@ -43,6 +45,9 @@ namespace RamPreviewPluginFixPatch.Patches
 
         private static void SetStatus(object instance, Type bgType, string status)
         {
+            if (_lastStatus == status) return;
+            _lastStatus = status;
+
             try
             {
                 PropertyInfo? prop = bgType.GetProperty("CurrentStatus", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -145,6 +150,12 @@ namespace RamPreviewPluginFixPatch.Patches
                                 cleanupDevices();
                                 Thread.Sleep(500);
                             }
+                            else if (!PatchState.Instance.IsGenerationEnabled)
+                            {
+                                SetStatus(__instance, bgType, "生成停止中");
+                                cleanupDevices();
+                                Thread.Sleep(500);
+                            }
                             else if (isPlaying)
                             {
                                 SetStatus(__instance, bgType, "再生中待機...");
@@ -153,9 +164,10 @@ namespace RamPreviewPluginFixPatch.Patches
                             }
                             else if (isFull)
                             {
-                                SetStatus(__instance, bgType, "⚠ メモリ不足: 生成停止中");
+                                PatchState.Instance.IsGenerationEnabled = false;
+                                SetStatus(__instance, bgType, "⚠ メモリ上限到達 (生成自動停止)");
                                 cleanupDevices();
-                                Thread.Sleep(1000);
+                                Thread.Sleep(500);
                             }
                             else
                             {
@@ -187,8 +199,23 @@ namespace RamPreviewPluginFixPatch.Patches
                                     long frame1 = -1;
                                     if (PatchState.Instance.IsRangeEnabled)
                                     {
-                                        long rStart = PatchState.Instance.RangeStartFrame;
-                                        long rEnd = PatchState.Instance.RangeEndFrame;
+                                        long rStart = 0;
+                                        long rEnd = 0;
+
+                                        if (PatchState.Instance.CurrentRangeUnit == RangeUnit.Second)
+                                        {
+                                            if (targetTimeline.VideoInfo != null)
+                                            {
+                                                rStart = targetTimeline.VideoInfo.GetFrameFrom(TimeSpan.FromSeconds(PatchState.Instance.RangeStartSeconds));
+                                                rEnd = targetTimeline.VideoInfo.GetFrameFrom(TimeSpan.FromSeconds(PatchState.Instance.RangeEndSeconds));
+                                            }
+                                        }
+                                        else
+                                        {
+                                            rStart = PatchState.Instance.RangeStartFrame;
+                                            rEnd = PatchState.Instance.RangeEndFrame;
+                                        }
+
                                         if (rStart < 0L) rStart = 0L;
                                         if (rEnd >= num2) rEnd = num2 - 1L;
 
@@ -324,7 +351,10 @@ namespace RamPreviewPluginFixPatch.Patches
                                                     MethodInfo? addCacheMethod = cacheMgrType?.GetMethod("AddCache", BindingFlags.Public | BindingFlags.Instance);
                                                     bool added = (bool)(addCacheMethod?.Invoke(cacheMgrInst, new object[] { frame1, width, height, numArray }) ?? false);
                                                     if (!added)
-                                                        SetStatus(__instance, bgType, "⚠ メモリ不足: 保存失敗");
+                                                    {
+                                                        PatchState.Instance.IsGenerationEnabled = false;
+                                                        SetStatus(__instance, bgType, "⚠ メモリ上限到達 (生成自動停止)");
+                                                    }
                                                 }
                                                 finally
                                                 {

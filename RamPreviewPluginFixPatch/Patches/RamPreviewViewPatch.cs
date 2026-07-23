@@ -45,7 +45,7 @@ namespace RamPreviewPluginFixPatch.Patches
                     titleTb.Text = "タドコロキャッシュ(patch)";
                 }
 
-                // 2. Add 赤枠表示 CheckBox in DockPanel (Children[1])
+                // 2. Add 赤枠表示 CheckBox & 生成コントロール Button in DockPanel (Children[1])
                 if (mainPanel.Children.Count > 1 && mainPanel.Children[1] is DockPanel topDock)
                 {
                     var redBorderCb = new CheckBox
@@ -61,6 +61,27 @@ namespace RamPreviewPluginFixPatch.Patches
                         Mode = BindingMode.TwoWay
                     });
                     topDock.Children.Add(redBorderCb);
+
+                    // 生成スタート / 一時停止 ボタン
+                    var genBtn = new Button
+                    {
+                        Content = PatchState.Instance.GenerationButtonText,
+                        Margin = new Thickness(15, 0, 0, 0),
+                        Padding = new Thickness(6, 2, 6, 2),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    genBtn.Click += (s, e) =>
+                    {
+                        PatchState.Instance.IsGenerationEnabled = !PatchState.Instance.IsGenerationEnabled;
+                    };
+                    PatchState.Instance.PropertyChanged += (s, e) =>
+                    {
+                        if (e.PropertyName == nameof(PatchState.GenerationButtonText))
+                        {
+                            view.Dispatcher.Invoke(() => genBtn.Content = PatchState.Instance.GenerationButtonText);
+                        }
+                    };
+                    topDock.Children.Add(genBtn);
                 }
 
                 // 3. Add 範囲指定 DockPanel before RAM使用量 StackPanel
@@ -76,21 +97,40 @@ namespace RamPreviewPluginFixPatch.Patches
                     Mode = BindingMode.TwoWay
                 });
 
-                var rangePanel = new StackPanel
+                var rangeContainer = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
                     Margin = new Thickness(10, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                rangePanel.SetBinding(UIElement.IsEnabledProperty, new Binding("IsRangeEnabled")
+                rangeContainer.SetBinding(UIElement.IsEnabledProperty, new Binding("IsRangeEnabled")
                 {
                     Source = PatchState.Instance,
                     Mode = BindingMode.OneWay
                 });
 
+                // 単位選択コンボボックス
+                var unitCombo = new ComboBox
+                {
+                    Width = 75,
+                    Height = 22,
+                    Margin = new Thickness(0, 0, 5, 0),
+                    VerticalContentAlignment = VerticalAlignment.Center
+                };
+                unitCombo.SetBinding(ComboBox.ItemsSourceProperty, new Binding("RangeUnitOptions") { Source = PatchState.Instance });
+                unitCombo.SetBinding(ComboBox.SelectedItemProperty, new Binding("CurrentRangeUnit") { Source = PatchState.Instance, Mode = BindingMode.TwoWay });
+
+                var templateUnit = new DataTemplate();
+                var textUnitFactory = new FrameworkElementFactory(typeof(TextBlock));
+                textUnitFactory.SetBinding(TextBlock.TextProperty, new Binding());
+                templateUnit.VisualTree = textUnitFactory;
+                unitCombo.ItemTemplate = templateUnit;
+
+                // --- フレーム入力パネル ---
+                var framePanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 var startTb = new TextBox
                 {
-                    Width = 50,
+                    Width = 45,
                     Height = 20,
                     VerticalContentAlignment = VerticalAlignment.Center,
                     HorizontalContentAlignment = HorizontalAlignment.Center
@@ -111,7 +151,7 @@ namespace RamPreviewPluginFixPatch.Patches
 
                 var endTb = new TextBox
                 {
-                    Width = 50,
+                    Width = 45,
                     Height = 20,
                     VerticalContentAlignment = VerticalAlignment.Center,
                     HorizontalContentAlignment = HorizontalAlignment.Center
@@ -130,10 +170,86 @@ namespace RamPreviewPluginFixPatch.Patches
                     VerticalAlignment = VerticalAlignment.Center
                 };
 
-                rangePanel.Children.Add(startTb);
-                rangePanel.Children.Add(textFrom);
-                rangePanel.Children.Add(endTb);
-                rangePanel.Children.Add(textTo);
+                framePanel.Children.Add(startTb);
+                framePanel.Children.Add(textFrom);
+                framePanel.Children.Add(endTb);
+                framePanel.Children.Add(textTo);
+
+                // --- 秒数入力パネル ---
+                var secPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+                var startSecTb = new TextBox
+                {
+                    Width = 45,
+                    Height = 20,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalContentAlignment = HorizontalAlignment.Center
+                };
+                startSecTb.SetBinding(TextBox.TextProperty, new Binding("RangeStartSeconds")
+                {
+                    Source = PatchState.Instance,
+                    Mode = BindingMode.TwoWay,
+                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+                });
+
+                var textSecFrom = new TextBlock
+                {
+                    Text = " 秒 ～ ",
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xAA, 0xAA, 0xAA)),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+
+                var endSecTb = new TextBox
+                {
+                    Width = 45,
+                    Height = 20,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalContentAlignment = HorizontalAlignment.Center
+                };
+                endSecTb.SetBinding(TextBox.TextProperty, new Binding("RangeEndSeconds")
+                {
+                    Source = PatchState.Instance,
+                    Mode = BindingMode.TwoWay,
+                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+                });
+
+                var textSecTo = new TextBlock
+                {
+                    Text = " 秒",
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xAA, 0xAA, 0xAA)),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+
+                secPanel.Children.Add(startSecTb);
+                secPanel.Children.Add(textSecFrom);
+                secPanel.Children.Add(endSecTb);
+                secPanel.Children.Add(textSecTo);
+
+                // 単位切り替え時の表示・非表示の連動
+                Action updateVisibility = () =>
+                {
+                    if (PatchState.Instance.CurrentRangeUnit == RangeUnit.Frame)
+                    {
+                        framePanel.Visibility = Visibility.Visible;
+                        secPanel.Visibility = Visibility.Collapsed;
+                    }
+                    else
+                    {
+                        framePanel.Visibility = Visibility.Collapsed;
+                        secPanel.Visibility = Visibility.Visible;
+                    }
+                };
+                PatchState.Instance.PropertyChanged += (s, e) =>
+                {
+                    if (e.PropertyName == nameof(PatchState.CurrentRangeUnit))
+                    {
+                        view.Dispatcher.Invoke(updateVisibility);
+                    }
+                };
+                updateVisibility();
+
+                rangeContainer.Children.Add(unitCombo);
+                rangeContainer.Children.Add(framePanel);
+                rangeContainer.Children.Add(secPanel);
 
                 var rangeDock = new DockPanel
                 {
@@ -141,7 +257,7 @@ namespace RamPreviewPluginFixPatch.Patches
                     Margin = new Thickness(0, 0, 0, 8)
                 };
                 rangeDock.Children.Add(rangeCb);
-                rangeDock.Children.Add(rangePanel);
+                rangeDock.Children.Add(rangeContainer);
 
                 // Insert rangeDock before RAM usage StackPanel (which is currently the last element)
                 int insertIdx = mainPanel.Children.Count - 1;

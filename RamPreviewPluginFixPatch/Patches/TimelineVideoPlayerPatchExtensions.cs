@@ -87,6 +87,16 @@ namespace RamPreviewPluginFixPatch.Patches
             bool isEnabled = (bool)(coreType?.GetProperty("IsEnabled", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) ?? false);
             if (!isEnabled) return;
 
+            long currentFrame = (long)(coreType?.GetProperty("CurrentFrame", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) ?? -1L);
+            if (currentFrame < 0) return;
+
+            Type? cacheMgrType = PatchState.FindType("RamPreviewPlugin.PreviewCacheManager");
+            object? cacheMgrInst = cacheMgrType?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            bool hasCache = (bool)(cacheMgrType?.GetMethod("HasCache")?.Invoke(cacheMgrInst, new object[] { currentFrame }) ?? false);
+
+            // キャッシュが存在し、実際にRAMプレビューが描画されている場合のみ赤枠を表示
+            if (!hasCache) return;
+
             try
             {
                 Type type = __instance.GetType();
